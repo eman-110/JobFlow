@@ -18,6 +18,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -57,7 +59,7 @@ class CacheConfigTest {
     }
 
     @Test
-    void cacheErrorsAreLoggedAndDoNotFailApplicationOperations() {
+    void cacheReadAndWriteErrorsDoNotFailApplicationOperations() {
         Cache cache = mock(Cache.class);
         when(cache.getName()).thenReturn("jobs");
         CacheErrorHandler errorHandler = newCacheConfig().errorHandler();
@@ -65,8 +67,19 @@ class CacheConfigTest {
 
         assertDoesNotThrow(() -> errorHandler.handleCacheGetError(failure, cache, "all"));
         assertDoesNotThrow(() -> errorHandler.handleCachePutError(failure, cache, "all", "value"));
-        assertDoesNotThrow(() -> errorHandler.handleCacheEvictError(failure, cache, "all"));
-        assertDoesNotThrow(() -> errorHandler.handleCacheClearError(failure, cache));
+    }
+
+    @Test
+    void cacheEvictionAndClearErrorsArePropagated() {
+        Cache cache = mock(Cache.class);
+        when(cache.getName()).thenReturn("jobs");
+        CacheErrorHandler errorHandler = newCacheConfig().errorHandler();
+        RuntimeException failure = new IllegalStateException("Redis unavailable");
+
+        assertSame(failure, assertThrows(RuntimeException.class,
+                () -> errorHandler.handleCacheEvictError(failure, cache, "all")));
+        assertSame(failure, assertThrows(RuntimeException.class,
+                () -> errorHandler.handleCacheClearError(failure, cache)));
     }
 
     private static CacheConfig newCacheConfig() {

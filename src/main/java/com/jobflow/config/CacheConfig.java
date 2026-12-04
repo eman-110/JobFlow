@@ -72,14 +72,22 @@ public class CacheConfig implements CachingConfigurer {
 
             @Override
             public void handleCacheEvictError(RuntimeException exception, Cache cache, Object key) {
-                logCacheError("eviction", exception, cache, key);
+                propagateCacheInvalidationError("eviction", exception, cache, key);
             }
 
             @Override
             public void handleCacheClearError(RuntimeException exception, Cache cache) {
-                logCacheError("clear", exception, cache, "*");
+                propagateCacheInvalidationError("clear", exception, cache, "*");
             }
         };
+    }
+
+    private static void propagateCacheInvalidationError(String operation,
+                                                        RuntimeException exception,
+                                                        Cache cache, Object key) {
+        logger.warn("Cache {} failed for '{}' key '{}'; propagating failure to prevent stale data",
+                operation, cache.getName(), key, exception);
+        throw exception;
     }
 
     private static void logCacheError(String operation, RuntimeException exception,
