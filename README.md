@@ -62,6 +62,26 @@ Algorithm tests cover empty and already-sorted arrays, duplicates, negative valu
 - JUnit Jupiter, Mockito, and Spring MVC Test
 - JaCoCo
 
+## Run with Docker Compose
+
+Copy `.env.example` to `.env` and replace the database password placeholders.
+Set `JWT_SECRET` to the output of `openssl rand -base64 32`; the application
+requires a Base64-encoded secret of at least 32 bytes. Then run:
+
+```powershell
+Copy-Item .env.example .env
+docker compose config
+docker compose up --build -d
+docker compose ps
+docker compose logs -f app
+```
+
+JobFlow is available at `http://localhost:8080`; `GET /api/jobs` returns the
+database-backed job listings. MySQL and Redis are available only on the private
+Compose network. Press Ctrl+C to stop following logs, then run
+`docker compose down` to stop and remove the containers. The named volumes
+preserve their data unless explicitly removed with `docker compose down -v`.
+
 ## Folder structure
 
 ```text
