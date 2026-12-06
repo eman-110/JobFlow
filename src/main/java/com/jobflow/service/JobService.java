@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -215,9 +216,14 @@ public class JobService {
     }
 
     public List<Job> searchByTitle(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return List.of();
+        }
+
+        String normalizedKeyword = keyword.toLowerCase(Locale.ROOT);
         return repository.findAll()
                 .stream()
-                .filter(job -> job.getTitle().toLowerCase().contains(keyword.toLowerCase()))
+                .filter(job -> job.getTitle().toLowerCase(Locale.ROOT).contains(normalizedKeyword))
                 .toList();
     }
 

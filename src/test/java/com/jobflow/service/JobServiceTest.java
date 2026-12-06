@@ -50,6 +50,7 @@ class JobServiceTest {
         service.addJob(middleSalary);
 
         assertEquals(List.of(lowerSalary, middleSalary, higherSalary), service.sortJobsBySalaryAscending());
+        assertEquals(List.of(higherSalary, middleSalary, lowerSalary), service.sortBySalaryDescending());
         assertEquals(List.of(higherSalary, lowerSalary, middleSalary), service.getAllJobs());
     }
 
@@ -71,6 +72,19 @@ class JobServiceTest {
         JobService service = new JobService(repository, new EmailNotification());
 
         assertEquals(List.of(matchingSalary), service.getHighPayingJobs(120000));
+    }
+
+    @Test
+    void shouldIncludeJobsAtTheMinimumSalaryBoundary() {
+        Job belowMinimum = new Job(1, "Junior Engineer", "Company A", "Lahore", 80000);
+        Job justBelowMinimum = new Job(2, "Engineer", "Company B", "Lahore", 99999);
+        Job atMinimum = new Job(3, "Senior Engineer", "Company C", "Lahore", 100000);
+        Job aboveMinimum = new Job(4, "Lead Engineer", "Company D", "Lahore", 120000);
+        JobRepository repository = new JobRepository(
+                List.of(belowMinimum, justBelowMinimum, atMinimum, aboveMinimum));
+        JobService service = new JobService(repository, new EmailNotification());
+
+        assertEquals(List.of(atMinimum, aboveMinimum), service.getHighPayingJobs(100000));
     }
 
     @Test
