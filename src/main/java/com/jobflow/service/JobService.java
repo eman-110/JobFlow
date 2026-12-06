@@ -74,7 +74,7 @@ public class JobService {
     }
 
     @Caching(evict = {
-            @CacheEvict(cacheNames = "jobs", allEntries = true, beforeInvocation = true),
+            @CacheEvict(cacheNames = "jobs", allEntries = true),
             @CacheEvict(cacheNames = "jobDetails", key = "#result.id")
     })
     public Job createJob(String title, String company, String location, double salary) {
