@@ -64,23 +64,26 @@ Algorithm tests cover empty and already-sorted arrays, duplicates, negative valu
 
 ## Run with Docker Compose
 
-Copy `.env.example` to `.env` and replace the database password placeholders.
-Set `JWT_SECRET` to the output of `openssl rand -base64 32`; the application
-requires a Base64-encoded secret of at least 32 bytes. Then run:
+Copy `.env.example` to `.env` and replace the MySQL and Redis password
+placeholders. Set `JWT_SECRET` to the output of `openssl rand -base64 32`; the
+application requires a Base64-encoded secret of at least 32 bytes. The OAuth
+client values are only needed if you enable the optional `oauth` profile. Set
+`APP_PORT` to choose the host port. Then run:
 
 ```powershell
 Copy-Item .env.example .env
-docker compose config
+docker compose config --quiet
 docker compose up --build -d
 docker compose ps
 docker compose logs -f app
 ```
 
-JobFlow is available at `http://localhost:8080`; `GET /api/jobs` returns the
-database-backed job listings. MySQL and Redis are available only on the private
-Compose network. Press Ctrl+C to stop following logs, then run
-`docker compose down` to stop and remove the containers. The named volumes
-preserve their data unless explicitly removed with `docker compose down -v`.
+JobFlow is available at `http://localhost:${APP_PORT}` (8080 by default);
+`GET /api/jobs` returns the database-backed job listings. MySQL and Redis are
+available only on the private Compose network. Press Ctrl+C to stop following
+logs, then run `docker compose down` to stop and remove the containers. The
+named volumes preserve their data unless explicitly removed with
+`docker compose down -v`.
 
 ## Folder structure
 

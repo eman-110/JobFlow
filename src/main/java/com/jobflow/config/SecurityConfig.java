@@ -83,7 +83,9 @@ public class SecurityConfig {
     @Bean
     @Order(3)
     SecurityFilterChain denyUnmatchedRequests(HttpSecurity http) throws Exception {
-        return http.authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll())
+        return http.authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/actuator/health/**").permitAll()
+                        .anyRequest().denyAll())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .build();
