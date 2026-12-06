@@ -85,6 +85,10 @@ logs, then run `docker compose down` to stop and remove the containers. The
 named volumes preserve their data unless explicitly removed with
 `docker compose down -v`.
 
+The Docker Build GitHub Actions workflow also starts the full Compose stack
+with disposable credentials and verifies application readiness, Redis
+authentication, and Flyway migrations without publishing the image.
+
 ## Folder structure
 
 ```text
