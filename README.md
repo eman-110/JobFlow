@@ -501,7 +501,7 @@ The MySQL Testcontainers integration suite verifies relationship navigation,
 duplicate protection, transaction rollback, and the SQL statement reduction
 from a company fetch join. It also checks database-backed authentication and
 that application submissions use the authenticated user's identity. Run
-`.\mvnw.cmd clean verify`; CI requires all 40 MySQL integration tests to pass
+`.\mvnw.cmd clean verify`; CI requires all 42 MySQL integration tests to pass
 without skips.
 
 `JobEntityMapper` maps domain jobs and persisted records; `JpaJobStore` resolves
