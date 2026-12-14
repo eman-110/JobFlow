@@ -8,6 +8,8 @@ import com.jobflow.persistence.repository.JobJpaRepository;
 import com.jobflow.persistence.repository.UserJpaRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
@@ -18,8 +20,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class JobApplicationServiceTest {
-    @Test
-    void translatesConcurrentDuplicateInsertIntoBusinessConflict() {
+    @ParameterizedTest
+    @ValueSource(strings = {"uq_applications_user_job", "applications.uq_applications_user_job"})
+    void translatesConcurrentDuplicateInsertIntoBusinessConflict(String constraintName) {
         UserJpaRepository users = mock(UserJpaRepository.class);
         JobJpaRepository jobs = mock(JobJpaRepository.class);
         ApplicationJpaRepository applications = mock(ApplicationJpaRepository.class);
@@ -36,7 +39,7 @@ class JobApplicationServiceTest {
                         "duplicate application",
                         new ConstraintViolationException(
                                 "duplicate application", null, "insert into applications",
-                                "uq_applications_user_job")));
+                                constraintName)));
 
         JobApplicationService service = new JobApplicationService(users, jobs, applications);
 

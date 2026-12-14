@@ -91,9 +91,13 @@ public class JobApplicationService {
 
     private static boolean violatesUniqueApplicationConstraint(Throwable exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException violation
-                    && UNIQUE_APPLICATION_CONSTRAINT.equals(violation.getConstraintName())) {
-                return true;
+            if (cause instanceof ConstraintViolationException violation) {
+                String constraintName = violation.getConstraintName();
+                if (UNIQUE_APPLICATION_CONSTRAINT.equals(constraintName)
+                        || (constraintName != null
+                        && constraintName.endsWith("." + UNIQUE_APPLICATION_CONSTRAINT))) {
+                    return true;
+                }
             }
         }
         return false;
