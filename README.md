@@ -173,7 +173,12 @@ boundaries. The API tests use the in-memory repository and do not require MySQL.
 Security tests verify public reads, role-restricted job mutations, password
 verification, and application ownership. The MySQL repository integration
 tests use Testcontainers and require Docker; CI verifies Docker availability
-and fails if any of the 43 integration tests are skipped.
+and fails if any of the 47 integration tests are skipped. The MySQL integration
+suite starts isolated MySQL and Redis containers and verifies persistence,
+foreign-key and check constraints, commit visibility, cache eviction, and
+authenticated API writes using a JWT obtained through registration and login.
+Test-scoped WireMock and Awaitility demonstrations cover external HTTP failures
+and asynchronous notification completion without adding production behavior.
 
 Generate and review the JaCoCo coverage report:
 

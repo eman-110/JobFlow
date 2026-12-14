@@ -7,9 +7,6 @@ import com.jobflow.persistence.entity.JobEntity;
 import com.jobflow.persistence.entity.UserEntity;
 import com.jobflow.persistence.entity.UserRole;
 import com.jobflow.persistence.entity.ExternalIdentityEntity;
-import com.jobflow.persistence.repository.ExternalIdentityJpaRepository;
-import com.jobflow.persistence.repository.OAuthLoginExchangeJpaRepository;
-import com.jobflow.persistence.repository.OAuthLinkIntentJpaRepository;
 import com.jobflow.model.Job;
 import com.jobflow.repository.JobStore;
 import com.jobflow.service.JobApplicationService;
@@ -23,6 +20,8 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,6 +42,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,12 +50,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -63,6 +66,8 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,6 +75,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -80,6 +86,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("mysql")
 @Testcontainers
+@Execution(ExecutionMode.SAME_THREAD)
 @org.springframework.security.test.context.support.WithMockUser(roles = "ADMIN")
 class JobJpaRepositoryIntegrationTest {
     @Container
@@ -87,12 +94,17 @@ class JobJpaRepositoryIntegrationTest {
             .withDatabaseName("jobflow_test")
             .withUsername("jobflow_test")
             .withPassword("test-password");
+    @Container
+    private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
+            .withExposedPorts(6379);
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("jobflow.jwt.secret",
                 () -> "4Bk/UD43/8ySHPhA+W3IHDYXk/Ce0oEg2Vm2rTjAlBU=");
     }
@@ -362,6 +374,9 @@ class JobJpaRepositoryIntegrationTest {
                 "Backend Engineer", company.getName(), "Remote", 120000);
         assertEquals(1, jobService.getAllJobs().size());
         assertEquals(created.getId(), jobService.getJobById(created.getId()).getId());
+        assertEquals(created.getId(), jobService.getJobById(created.getId()).getId());
+        assertNotNull(cacheManager.getCache("jobs").get("all"));
+        assertNotNull(cacheManager.getCache("jobDetails").get(created.getId()));
 
         JobEntity changedOutsideService = jobs.findById(created.getId()).orElseThrow();
         changedOutsideService.setTitle("Changed directly in database");
@@ -372,6 +387,8 @@ class JobJpaRepositoryIntegrationTest {
         Job updated = jobService.updateJob(
                 created.getId(), "Updated through service", company.getName(), "Remote", 130000);
         assertEquals("Updated through service", updated.getTitle());
+        assertTrue(cacheManager.getCache("jobs").get("all") == null);
+        assertTrue(cacheManager.getCache("jobDetails").get(created.getId()) == null);
         assertEquals("Updated through service", jobService.getAllJobs().getFirst().getTitle());
         assertEquals("Updated through service", jobService.getJobById(created.getId()).getTitle());
         assertEquals("Updated through service",
@@ -385,7 +402,7 @@ class JobJpaRepositoryIntegrationTest {
     }
 
     @Test
-    void redisCacheEntriesUseFiveMinuteTtlAndReloadAfterExpiration() throws InterruptedException {
+    void redisCacheEntriesUseFiveMinuteTtlAndReloadAfterExpiration() {
         CompanyEntity company = saveCompany();
         saveJob(company, "Cached Engineer", "120000.00");
         assertEquals("Cached Engineer", jobService.getAllJobs().getFirst().getTitle());
@@ -402,9 +419,10 @@ class JobJpaRepositoryIntegrationTest {
         jobs.saveAndFlush(changedOutsideService);
         assertEquals("Cached Engineer", jobService.getAllJobs().getFirst().getTitle());
 
-        assertTrue(redisTemplate.expire(cacheKey, 1, TimeUnit.SECONDS));
-        Thread.sleep(1100);
-        assertEquals("Loaded after expiration", jobService.getAllJobs().getFirst().getTitle());
+        assertTrue(redisTemplate.expire(cacheKey, Duration.ofSeconds(1)));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertEquals("Loaded after expiration",
+                        jobService.getAllJobs().getFirst().getTitle()));
     }
 
     @Test
@@ -498,7 +516,7 @@ class JobJpaRepositoryIntegrationTest {
     void databaseRejectsNegativeSalary() {
         CompanyEntity company = saveCompany();
 
-        assertThrows(RuntimeException.class, () -> jdbcTemplate.update(
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
                 "INSERT INTO jobs (company_id, title, location, salary, status, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 company.getId(), "Invalid Engineer", "Remote", new BigDecimal("-1.00"), "SAVED"));
@@ -506,10 +524,124 @@ class JobJpaRepositoryIntegrationTest {
 
     @Test
     void databaseRejectsMissingCompanyForeignKey() {
-        assertThrows(RuntimeException.class, () -> jdbcTemplate.update(
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
                 "INSERT INTO jobs (company_id, title, location, salary, status, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 Integer.MAX_VALUE, "Orphan Engineer", "Remote", new BigDecimal("100000.00"), "SAVED"));
+    }
+
+    @Test
+    void databaseRejectsApplicationsWithMissingUserOrJobForeignKeys() {
+        UserEntity user = saveUser();
+        JobEntity job = saveJob("Foreign Key Engineer", "123000.00");
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO applications (user_id, job_id, status, applied_at) "
+                + "VALUES (?, ?, 'APPLIED', CURRENT_TIMESTAMP)",
+                Integer.MAX_VALUE, job.getId()));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO applications (user_id, job_id, status, applied_at) "
+                + "VALUES (?, ?, 'APPLIED', CURRENT_TIMESTAMP)",
+                user.getId(), Integer.MAX_VALUE));
+        assertEquals(0, applications.count());
+    }
+
+    @Test
+    void databaseRejectsUnknownJobStatus() {
+        CompanyEntity company = saveCompany();
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO jobs (company_id, title, location, salary, status, created_at) "
+                + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                company.getId(), "Invalid Status Engineer", "Remote",
+                new BigDecimal("100000.00"), "INVALID"));
+        assertEquals(0, jobs.count());
+    }
+
+    @Test
+    void committedJobIsVisibleToASeparateTransaction() {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        Integer jobId = transaction.execute(status -> {
+            CompanyEntity company = companies.saveAndFlush(new CompanyEntity(
+                    "Transaction-" + UUID.randomUUID(), null, "Unspecified"));
+            return jobs.saveAndFlush(new JobEntity(
+                    company, "Committed Engineer", "Remote", new BigDecimal("128000.00"))).getId();
+        });
+
+        JobEntity reloaded = transaction.execute(status -> jobs.findById(jobId).orElseThrow());
+
+        assertNotNull(reloaded);
+        assertEquals("Committed Engineer", reloaded.getTitle());
+        assertEquals(new BigDecimal("128000.00"), reloaded.getSalary());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void realRecruiterAuthenticationCreatesAndReadsPersistedJobOverHttp() throws Exception {
+        String email = "recruiter-" + UUID.randomUUID() + "@example.test";
+        String password = "Recruiter-Password-123!";
+        mockMvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"API Recruiter","email":"%s","password":"%s"}
+                        """.formatted(email, password)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("USER"));
+
+        UserEntity recruiter = users.findByEmailIgnoreCase(email).orElseThrow();
+        recruiter.setRole(UserRole.RECRUITER);
+        users.saveAndFlush(recruiter);
+
+        var login = mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"%s","password":"%s"}
+                        """.formatted(email, password)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andReturn();
+        String accessToken = extractJsonString(login.getResponse().getContentAsString(), "accessToken");
+
+        mockMvc.perform(post("/api/jobs")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title":"Unauthorized","company":"API Co","location":"Remote","salary":100000}
+                        """))
+                .andExpect(status().isUnauthorized());
+        assertEquals(0, jobs.count());
+
+        companies.saveAndFlush(new CompanyEntity("API Co", null, "Unspecified"));
+        var created = mockMvc.perform(post("/api/jobs")
+                .header("Authorization", "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title":"Persisted API Engineer","company":"API Co","location":"Remote","salary":135000}
+                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("Persisted API Engineer"))
+                .andExpect(jsonPath("$.company").value("API Co"))
+                .andExpect(jsonPath("$.salary").value(135000.0))
+                .andReturn();
+        String location = created.getResponse().getHeader("Location");
+        assertNotNull(location);
+        int jobId = Integer.parseInt(location.substring(location.lastIndexOf('/') + 1));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(location))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(jobId))
+                .andExpect(jsonPath("$.title").value("Persisted API Engineer"));
+        JobEntity persisted = jobs.findById(jobId).orElseThrow();
+        assertEquals("Persisted API Engineer", persisted.getTitle());
+        assertEquals("API Co", persisted.getCompany().getName());
+
+        mockMvc.perform(post("/api/jobs")
+                .header("Authorization", "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title":"Invalid","company":"API Co","location":"Remote","salary":-1}
+                        """))
+                .andExpect(status().isBadRequest());
+        assertEquals(1, jobs.count());
     }
 
     @Test
@@ -939,5 +1071,14 @@ class JobJpaRepositoryIntegrationTest {
                 null,
                 "Unspecified"
         ));
+    }
+
+    private static String extractJsonString(String json, String field) {
+        Matcher matcher = Pattern.compile("\"" + Pattern.quote(field) + "\"\\s*:\\s*\"([^\"]+)\"")
+                .matcher(json);
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("Missing JSON string field: " + field);
+        }
+        return matcher.group(1);
     }
 }

@@ -59,8 +59,8 @@ jobs:
               for name in ("tests", "skipped", "failures", "errors")
           }
           print(f"MySQL integration tests: {counts}")
-          if counts != {"tests": 43, "skipped": 0, "failures": 0, "errors": 0}:
-              sys.exit("Expected all 43 MySQL integration tests to pass without skips.")
+          if counts != {"tests": 47, "skipped": 0, "failures": 0, "errors": 0}:
+              sys.exit("Expected all 47 MySQL integration tests to pass without skips.")
           PY
 
       - name: Run focused PIT mutation tests
