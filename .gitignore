@@ -6,6 +6,7 @@ out/
 .vscode/
 logs/
 *.log
+.jqwik-database
 .env
 .env.*
 !.env.example

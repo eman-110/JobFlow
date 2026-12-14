@@ -59,8 +59,8 @@ jobs:
               for name in ("tests", "skipped", "failures", "errors")
           }
           print(f"MySQL integration tests: {counts}")
-          if counts != {"tests": 42, "skipped": 0, "failures": 0, "errors": 0}:
-              sys.exit("Expected all 42 MySQL integration tests to pass without skips.")
+          if counts != {"tests": 43, "skipped": 0, "failures": 0, "errors": 0}:
+              sys.exit("Expected all 43 MySQL integration tests to pass without skips.")
           PY
 
       - name: Upload Maven reports on failure

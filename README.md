@@ -59,7 +59,8 @@ Algorithm tests cover empty and already-sorted arrays, duplicates, negative valu
 - Spring Web MVC
 - Jakarta Bean Validation
 - SLF4J with Logback
-- JUnit Jupiter, Mockito, and Spring MVC Test
+- JUnit Jupiter, jqwik, Mockito, and Spring MVC Test
+- PIT mutation testing
 - JaCoCo
 
 ## Run with Docker Compose
@@ -108,7 +109,7 @@ src/
       notification/   EmailNotification, NotificationService,
                       SmsNotification, WhatsAppNotification
       repository/     JobRepository, JobStore, Repository
-      service/        JobService
+      service/        JobApplicationService, JobService
       algorithm/      ArrayAlgorithms, ArrayQueue, ArrayStack,
                       DoublyLinkedList, HashingAlgorithms,
                       SearchingAlgorithms, SinglyLinkedList,
@@ -129,9 +130,9 @@ src/
       algorithm/      Existing algorithm tests
       config/         JobFlowConfigurationTest, TestProfileTest
       controller/     JobFlowApiTest, JobControllerTest
-      model/          JobTest
+      model/          JobTest, JobPropertyTest
       repository/     JobRepositoryTest
-      service/        DatabaseUserDetailsService, JobApplicationService,
+      service/        DatabaseUserDetailsService, JobApplicationServiceTest,
                       JobServiceTest, JobServiceMockitoTest
       persistence/entity/
                         CompanyEntityTest, JobEntityTest,
@@ -172,7 +173,7 @@ boundaries. The API tests use the in-memory repository and do not require MySQL.
 Security tests verify public reads, role-restricted job mutations, password
 verification, and application ownership. The MySQL repository integration
 tests use Testcontainers and require Docker; CI verifies Docker availability
-and fails if any of the 42 integration tests are skipped.
+and fails if any of the 43 integration tests are skipped.
 
 Generate and review the JaCoCo coverage report:
 
@@ -181,6 +182,27 @@ Generate and review the JaCoCo coverage report:
 ```
 
 Open `target/site/jacoco/index.html` to review line and branch coverage.
+
+### Advanced testing and business invariants
+
+- Duplicate applications are rejected by the service and by the database's
+  unique `(user_id, job_id)` constraint. That named constraint already exists
+  in the original V1 migration, so no applied migration was changed. A
+  test-first regression reproduced a concurrent unique-key failure and verified
+  it becomes the existing conflict exception without masking unrelated
+  database errors. A MySQL Testcontainers test submits concurrent requests and
+  asserts one `201`, one `409`, and exactly one persisted row.
+- `Job` salaries are finite and non-negative, and status changes must follow
+  the allowed transition graph. Property-based tests generate 250 valid salary
+  examples and 100 invalid examples using jqwik.
+- Run the focused mutation test for `Job` with
+  `.\mvnw.cmd org.pitest:pitest-maven:mutationCoverage`. The HTML report is
+  written to `target/pit-reports/index.html`. The first run generated 21
+  mutants: 9 killed, 2 survived, and 10 had no coverage (43% mutation score;
+  82% strength among covered mutants). Tests for explicit ID sequencing and
+  initial status killed both survivors; the follow-up generated 21 mutants:
+  12 killed, none survived, and 9 had no coverage (57% mutation score; 100%
+  strength among covered mutants).
 
 Run with a specific non-database profile, for example:
 

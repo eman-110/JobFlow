@@ -6,9 +6,11 @@ import com.jobflow.persistence.entity.UserEntity;
 import com.jobflow.persistence.repository.ApplicationJpaRepository;
 import com.jobflow.persistence.repository.JobJpaRepository;
 import com.jobflow.persistence.repository.UserJpaRepository;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.annotation.Profile;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -19,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Profile("mysql")
 @Transactional
 public class JobApplicationService {
+    private static final String UNIQUE_APPLICATION_CONSTRAINT = "uq_applications_user_job";
+
     private final UserJpaRepository users;
     private final JobJpaRepository jobs;
     private final ApplicationJpaRepository applications;
@@ -67,10 +71,31 @@ public class JobApplicationService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Job " + jobId + " does not exist."));
         if (applications.existsByUser_IdAndJob_Id(user.getId(), jobId)) {
-            throw new IllegalStateException(
-                    "User " + user.getId() + " has already applied for job " + jobId + ".");
+            throw duplicateApplication(user.getId(), jobId);
         }
 
-        return applications.saveAndFlush(new ApplicationEntity(user, job));
+        try {
+            return applications.saveAndFlush(new ApplicationEntity(user, job));
+        } catch (DataIntegrityViolationException exception) {
+            if (!violatesUniqueApplicationConstraint(exception)) {
+                throw exception;
+            }
+            throw duplicateApplication(user.getId(), jobId);
+        }
+    }
+
+    private static IllegalStateException duplicateApplication(Integer userId, Integer jobId) {
+        return new IllegalStateException(
+                "User " + userId + " has already applied for job " + jobId + ".");
+    }
+
+    private static boolean violatesUniqueApplicationConstraint(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation
+                    && UNIQUE_APPLICATION_CONSTRAINT.equals(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

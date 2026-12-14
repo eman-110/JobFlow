@@ -30,9 +30,7 @@ public class Job {
                @JsonProperty("location") String location,
                @JsonProperty("salary") double salary,
                @JsonProperty("status") JobStatus status) {
-        if (salary < 0) {
-            throw new IllegalArgumentException("Salary cannot be negative.");
-        }
+        validateSalary(salary);
 
         this.id = id;
         NEXT_ID.accumulateAndGet(id + 1, Math::max);

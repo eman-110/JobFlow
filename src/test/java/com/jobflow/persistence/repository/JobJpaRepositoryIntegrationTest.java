@@ -693,6 +693,33 @@ class JobJpaRepositoryIntegrationTest {
     }
 
     @Test
+    void concurrentApplicationRequestsPersistOnlyOneAndReturnConflictToTheLoser() throws Exception {
+        UserEntity user = saveAuthenticatedUser("concurrent-applicant@example.test");
+        JobEntity job = saveJob("Concurrent Applicant Engineer", "161000.00");
+        var executor = Executors.newFixedThreadPool(2);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try {
+            var first = executor.submit(
+                    () -> applyConcurrently(user.getId(), job.getId(), ready, start));
+            var second = executor.submit(
+                    () -> applyConcurrently(user.getId(), job.getId(), ready, start));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            List<Integer> statuses = java.util.stream.Stream.of(
+                            first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))
+                    .sorted()
+                    .toList();
+
+            assertEquals(List.of(201, 409), statuses);
+            assertEquals(1, applications.count());
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void applicationServiceRejectsUnknownUsersAndJobs() {
         UserEntity user = saveUser();
         JobEntity job = saveJob("Application Validation Engineer", "162000.00");
@@ -814,6 +841,26 @@ class JobJpaRepositoryIntegrationTest {
         } catch (RefreshTokenException rejected) {
             return null;
         }
+    }
+
+    private int applyConcurrently(
+            Integer userId,
+            Integer jobId,
+            CountDownLatch ready,
+            CountDownLatch start
+    ) throws Exception {
+        ready.countDown();
+        if (!start.await(5, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("Concurrent application test did not start.");
+        }
+        return mockMvc.perform(post("/api/applications/{jobId}", jobId)
+                        .with(jwt().jwt(jwt -> jwt.subject(userId.toString())
+                                        .claim("role", "USER")
+                                        .claim("token_type", "access"))
+                                .authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andReturn()
+                .getResponse()
+                .getStatus();
     }
 
     @Test
