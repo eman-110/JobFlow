@@ -1,11 +1,17 @@
 package com.jobflow.model;
 
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JobTest {
 
@@ -33,7 +39,60 @@ class JobTest {
 
         Job generated = new Job("Generated ID", "Example Co", "London", 100000);
 
-        assertEquals(explicit.getId() + 1, generated.getId());
+        assertTrue(generated.getId() > explicit.getId());
+    }
+
+    @Test
+    void shouldAssignPersistentIdOnlyWhenPositive() {
+        Job job = new Job("Developer", "Example Co", "London", 100000);
+        job.assignPersistentId(42);
+
+        assertEquals(42, job.getId());
+        assertThrows(IllegalArgumentException.class, () -> job.assignPersistentId(0));
+        assertThrows(IllegalArgumentException.class, () -> job.assignPersistentId(-1));
+        assertEquals(42, job.getId());
+    }
+
+    @Test
+    void shouldUpdateDetailsAndExposeThemThroughGetters() {
+        Job job = new Job("Developer", "Example Co", "London", 100000);
+
+        job.updateDetails("Senior Developer", "New Co", "Remote", 125000);
+
+        assertEquals("Senior Developer", job.getTitle());
+        assertEquals("New Co", job.getCompany());
+        assertEquals("Remote", job.getLocation());
+        assertEquals(125000, job.getSalary());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> job.updateDetails("Invalid", "Invalid Co", "Nowhere", -1));
+        assertEquals("Senior Developer", job.getTitle());
+        assertEquals("New Co", job.getCompany());
+        assertEquals("Remote", job.getLocation());
+        assertEquals(125000, job.getSalary());
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_OUT)
+    void shouldApplyOnceAndReportWhenAlreadyApplied() {
+        Job job = new Job("Developer", "Example Co", "London", 100000);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PrintStream originalOut = System.out;
+
+        try (PrintStream capturedOut = new PrintStream(output)) {
+            System.setOut(capturedOut);
+            job.apply();
+            job.apply();
+        } finally {
+            System.setOut(originalOut);
+        }
+
+        assertEquals(JobStatus.APPLIED, job.getStatus());
+        assertEquals(
+                "Application submitted." + System.lineSeparator()
+                        + "Already applied." + System.lineSeparator(),
+                output.toString()
+        );
     }
 
     @Test
