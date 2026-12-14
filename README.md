@@ -197,7 +197,8 @@ Open `target/site/jacoco/index.html` to review line and branch coverage.
   examples and 100 invalid examples using jqwik.
 - Run the focused mutation test for `Job` with
   `.\mvnw.cmd org.pitest:pitest-maven:mutationCoverage`. The HTML report is
-  written to `target/pit-reports/index.html`. The first run generated 21
+  written to `target/pit-reports/index.html`; CI runs the same focused goal and
+  publishes the report as a workflow artifact. The first run generated 21
   mutants: 9 killed, 2 survived, and 10 had no coverage (43% mutation score;
   82% strength among covered mutants). Tests for explicit ID sequencing and
   initial status killed both survivors; the follow-up generated 21 mutants:

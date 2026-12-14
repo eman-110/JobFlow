@@ -26,11 +26,14 @@ class JobTest {
 
     @Test
     void shouldAdvanceGeneratedIdsPastAnExplicitId() {
-        new Job(1_000_000, "Explicit ID", "Example Co", "London", 100000);
+        Job beforeExplicit = new Job("Before explicit ID", "Example Co", "London", 100000);
+        Job explicit = new Job(
+                beforeExplicit.getId() + 1, "Explicit ID", "Example Co", "London", 100000
+        );
 
         Job generated = new Job("Generated ID", "Example Co", "London", 100000);
 
-        assertEquals(1_000_001, generated.getId());
+        assertEquals(explicit.getId() + 1, generated.getId());
     }
 
     @Test
