@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.cache.CacheManager;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -516,10 +517,11 @@ class JobJpaRepositoryIntegrationTest {
     void databaseRejectsNegativeSalary() {
         CompanyEntity company = saveCompany();
 
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+        DataAccessException exception = assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
                 "INSERT INTO jobs (company_id, title, location, salary, status, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 company.getId(), "Invalid Engineer", "Remote", new BigDecimal("-1.00"), "SAVED"));
+        assertTrue(exception.getMessage().contains("chk_jobs_salary_nonnegative"));
     }
 
     @Test
@@ -550,11 +552,12 @@ class JobJpaRepositoryIntegrationTest {
     void databaseRejectsUnknownJobStatus() {
         CompanyEntity company = saveCompany();
 
-        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+        DataAccessException exception = assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
                 "INSERT INTO jobs (company_id, title, location, salary, status, created_at) "
                 + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 company.getId(), "Invalid Status Engineer", "Remote",
                 new BigDecimal("100000.00"), "INVALID"));
+        assertTrue(exception.getMessage().contains("chk_jobs_status"));
         assertEquals(0, jobs.count());
     }
 
@@ -630,7 +633,7 @@ class JobJpaRepositoryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(jobId))
                 .andExpect(jsonPath("$.title").value("Persisted API Engineer"));
-        JobEntity persisted = jobs.findById(jobId).orElseThrow();
+        JobEntity persisted = jobs.findByIdWithCompany(jobId).orElseThrow();
         assertEquals("Persisted API Engineer", persisted.getTitle());
         assertEquals("API Co", persisted.getCompany().getName());
 
