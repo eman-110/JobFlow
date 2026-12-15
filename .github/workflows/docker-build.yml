@@ -52,7 +52,40 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Pull database and cache images
-        run: docker compose pull mysql redis
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          pull_with_retry() {
+            local service="$1"
+            local max_attempts=4
+            local attempt=1
+
+            while (( attempt <= max_attempts )); do
+              echo "::group::Pull ${service} image (attempt ${attempt}/${max_attempts})"
+              if docker compose pull "$service"; then
+                echo "::endgroup::"
+                echo "Successfully pulled ${service} image."
+                return 0
+              else
+                local pull_status=$?
+              fi
+              echo "::endgroup::"
+
+              if (( attempt == max_attempts )); then
+                echo "::error::Failed to pull ${service} image after ${max_attempts} attempts."
+                return "$pull_status"
+              fi
+
+              local delay=$((5 * (2 ** (attempt - 1))))
+              echo "Pull attempt ${attempt}/${max_attempts} for ${service} failed; retrying in ${delay}s."
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+          }
+
+          pull_with_retry mysql
+          pull_with_retry redis
 
       - name: Start and wait for the Compose stack
         run: docker compose up --detach --wait --wait-timeout 240 --pull never
