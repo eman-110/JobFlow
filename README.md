@@ -7,7 +7,8 @@ JobFlow is a Java application for managing and exploring job listings. It demons
 - Add, list, search, and sort job listings by salary.
 - Filter jobs by company, title, and minimum salary; calculate total salaries.
 - Track application status and prevent duplicate applications.
-- Simulate email and WhatsApp notifications.
+- Simulate email and SMS notifications; WhatsApp remains unavailable until a
+  real provider is configured.
 - Load application settings from `application.properties`.
 - Protect repository data with unmodifiable list copies.
 - Serve REST endpoints for job listing CRUD, salary updates, application status,
@@ -105,8 +106,10 @@ src/
       controller/     ApplicationInfoController, CsrfTokenController,
                       HelloController, JobApplicationController, JobController
       exception/      ApiExceptionHandler, JobNotFoundException
+      event/          JobApplicationSubmittedEvent
       model/          Job, JobSeeker, JobStatus, User
-      notification/   EmailNotification, NotificationService,
+      notification/   EmailNotification, NotificationChannel,
+                      NotificationDispatcher, NotificationService,
                       SmsNotification, WhatsAppNotification
       repository/     JobRepository, JobStore, Repository
       service/        JobApplicationService, JobService
@@ -337,7 +340,16 @@ API supports:
 - `GET /api/jobs/search?company=Tech%20Solutions` and
   `GET /api/jobs/high-paying?minimumSalary=150000` for filtering.
 - `POST /api/applications/{jobId}` to submit an application as the authenticated
-  user (MySQL profile only; the request never accepts a `userId`).
+  user (MySQL profile only; the request never accepts a `userId`). An optional
+  `channel=email|sms` query parameter selects the notification strategy; email
+  is the default for existing clients.
+
+Application notifications are published as in-process Spring application
+events and dispatched only after the application transaction commits. The
+email and SMS strategies currently log notifications rather than contacting
+external providers. Notifications can be disabled with
+`jobflow.notifications.enabled=false`; WhatsApp is not registered as a
+selectable strategy until a provider is configured.
 
 Request bodies are validated: text fields must be nonblank and at most 100
 characters, and salaries must be present and non-negative. Errors use a JSON
@@ -520,8 +532,9 @@ enum string mappings, and the application composite unique constraint.
 its `UserEntity` and `JobEntity`; the parent entities expose the corresponding
 collections through `mappedBy` relationships. The MySQL-profile
 `JobApplicationService` validates both records and duplicate applications and
-saves within a transaction. The database unique constraint remains the final
-guard against concurrent duplicate submissions.
+saves within a transaction. It publishes an application event that the
+notification listener handles after commit. The database unique constraint
+remains the final guard against concurrent duplicate submissions.
 
 The JPA repositories include company joins, fetch-join queries for relationship
 loading, and a `JobSummary` DTO projection that avoids returning entity graphs.

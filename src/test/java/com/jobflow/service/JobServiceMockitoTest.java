@@ -2,6 +2,8 @@ package com.jobflow.service;
 
 import com.jobflow.exception.JobNotFoundException;
 import com.jobflow.model.Job;
+import com.jobflow.notification.NotificationChannel;
+import com.jobflow.notification.NotificationDispatcher;
 import com.jobflow.notification.NotificationService;
 import com.jobflow.repository.JobRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -24,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -126,6 +130,22 @@ class JobServiceMockitoTest {
 
         notificationsDisabled.applyForJob(new Job(51, "Developer", "Example Co", "London", 100000));
 
+        verify(notification, never()).sendNotification(anyString());
+    }
+
+    @Test
+    void shouldSendToTheSelectedNotificationStrategy() {
+        NotificationService sms = mock(NotificationService.class);
+        NotificationDispatcher dispatcher = new NotificationDispatcher(Map.of(
+                NotificationChannel.EMAIL.beanName(), notification,
+                NotificationChannel.SMS.beanName(), sms));
+        JobService strategyService = new JobService(repository, dispatcher, 5, true);
+
+        strategyService.applyForJob(
+                new Job(52, "Developer", "Example Co", "London", 100000),
+                NotificationChannel.SMS);
+
+        verify(sms).sendNotification("Application submitted for Developer");
         verify(notification, never()).sendNotification(anyString());
     }
 }

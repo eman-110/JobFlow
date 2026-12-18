@@ -4,6 +4,8 @@ import com.jobflow.config.JobFlowProperties;
 import com.jobflow.model.Job;
 import com.jobflow.model.JobStatus;
 import com.jobflow.exception.JobNotFoundException;
+import com.jobflow.notification.NotificationChannel;
+import com.jobflow.notification.NotificationDispatcher;
 import com.jobflow.notification.NotificationService;
 import com.jobflow.repository.JobStore;
 import org.springframework.cache.annotation.CacheEvict;
@@ -15,7 +17,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -30,36 +32,46 @@ public class JobService {
     private static final Logger logger = LoggerFactory.getLogger(JobService.class);
 
     private final JobStore repository;
-    private final NotificationService notification;
+    private final NotificationDispatcher notifications;
     private final int maxJobs;
     private final boolean notificationsEnabled;
 
     public JobService(JobStore repository,
-                      @Qualifier("emailNotification") NotificationService notification) {
+                      NotificationService notification) {
         this(repository, notification, 100, true);
     }
 
     public JobService(JobStore repository,
-                      @Qualifier("emailNotification") NotificationService notification,
+                      NotificationService notification,
                       int maxJobs) {
         this(repository, notification, maxJobs, true);
     }
 
     public JobService(JobStore repository,
-                      @Qualifier("emailNotification") NotificationService notification,
+                      NotificationService notification,
+                      int maxJobs,
+                      boolean notificationsEnabled) {
+        this(repository,
+                new NotificationDispatcher(Map.of(NotificationChannel.EMAIL.beanName(), notification)),
+                maxJobs,
+                notificationsEnabled);
+    }
+
+    public JobService(JobStore repository,
+                      NotificationDispatcher notifications,
                       int maxJobs,
                       boolean notificationsEnabled) {
         this.repository = repository;
-        this.notification = notification;
+        this.notifications = notifications;
         this.maxJobs = maxJobs;
         this.notificationsEnabled = notificationsEnabled;
     }
 
     @Autowired
     public JobService(JobStore repository,
-                      @Qualifier("emailNotification") NotificationService notification,
+                      NotificationDispatcher notifications,
                       JobFlowProperties properties) {
-        this(repository, notification, properties.getMaxJobs(),
+        this(repository, notifications, properties.getMaxJobs(),
                 properties.isNotificationsEnabled());
     }
 
@@ -201,6 +213,13 @@ public class JobService {
     }
 
     public void applyForJob(Job job) {
+        applyForJob(job, NotificationChannel.EMAIL);
+    }
+
+    public void applyForJob(Job job, NotificationChannel channel) {
+        if (channel == null) {
+            throw new IllegalArgumentException("Notification channel is required.");
+        }
         if (job.getStatus() == JobStatus.APPLIED) {
             logger.warn("Duplicate application attempt for {}", job.getTitle());
             return;
@@ -209,7 +228,7 @@ public class JobService {
         job.apply();
         logger.info("Job application submitted: {}", job.getTitle());
         if (notificationsEnabled) {
-            notification.sendNotification("Application submitted for " + job.getTitle());
+            notifications.send(channel, "Application submitted for " + job.getTitle());
         } else {
             logger.debug("Notifications disabled; skipped application notification");
         }

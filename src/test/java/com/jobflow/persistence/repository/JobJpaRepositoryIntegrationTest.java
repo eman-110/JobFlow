@@ -874,6 +874,7 @@ class JobJpaRepositoryIntegrationTest {
         JobEntity job = saveJob("Authenticated Applicant Engineer", "175000.00");
 
         mockMvc.perform(post("/api/applications/{jobId}", job.getId())
+                        .param("channel", "sms")
                         .with(jwt().jwt(j -> j.subject(user.getId().toString())
                                 .claim("role", "USER")
                                 .claim("token_type", "access"))
